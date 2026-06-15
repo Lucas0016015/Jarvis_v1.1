@@ -36,7 +36,7 @@ def list_todos(show_completed: bool = False) -> List[dict]:
     store = get_store()
     session: Session = store.get_session()
     try:
-        query = session.query(TodoModel)
+        query = session.query(TodoModel).filter(TodoModel.deleted_at.is_(None))
         if not show_completed:
             query = query.filter(TodoModel.completed == False)
         todos_models = query.all()
@@ -60,7 +60,10 @@ def get_todo(todo_id: str) -> dict | None:
     store = get_store()
     session: Session = store.get_session()
     try:
-        todo_model = session.query(TodoModel).filter(TodoModel.id == todo_id).first()
+        todo_model = session.query(TodoModel).filter(
+            TodoModel.id == todo_id,
+            TodoModel.deleted_at.is_(None)
+        ).first()
         if not todo_model:
             return None
         todo = Todo(
@@ -80,7 +83,10 @@ def complete_todo(todo_id: str) -> dict | None:
     store = get_store()
     session: Session = store.get_session()
     try:
-        todo_model = session.query(TodoModel).filter(TodoModel.id == todo_id).first()
+        todo_model = session.query(TodoModel).filter(
+            TodoModel.id == todo_id,
+            TodoModel.deleted_at.is_(None)
+        ).first()
         if not todo_model:
             return None
         todo_model.completed = True
@@ -103,7 +109,10 @@ def update_todo(todo_id: str, text: str | None = None, priority: Literal["low", 
     store = get_store()
     session: Session = store.get_session()
     try:
-        todo_model = session.query(TodoModel).filter(TodoModel.id == todo_id).first()
+        todo_model = session.query(TodoModel).filter(
+            TodoModel.id == todo_id,
+            TodoModel.deleted_at.is_(None)
+        ).first()
         if not todo_model:
             return None
         if text is not None:
@@ -130,10 +139,14 @@ def delete_todo(todo_id: str) -> str:
     store = get_store()
     session: Session = store.get_session()
     try:
-        todo_model = session.query(TodoModel).filter(TodoModel.id == todo_id).first()
+        todo_model = session.query(TodoModel).filter(
+            TodoModel.id == todo_id,
+            TodoModel.deleted_at.is_(None)
+        ).first()
         if not todo_model:
             return f"Todo {todo_id} not found."
-        session.delete(todo_model)
+        from datetime import datetime, timezone
+        todo_model.deleted_at = datetime.now(timezone.utc)
         session.commit()
         return f"Todo {todo_id} deleted."
     finally:

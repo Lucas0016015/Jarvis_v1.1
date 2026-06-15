@@ -48,18 +48,13 @@ def list_notes(tag: str | None = None) -> List[dict]:
     store = get_store()
     session: Session = store.get_session()
     try:
-        query = session.query(NoteModel)
+        query = session.query(NoteModel).filter(NoteModel.deleted_at.is_(None))
         if tag:
-            # Filter notes that contain the tag in their tags list
-            notes_models = query.all()
-            filtered_notes = []
-            for nm in notes_models:
-                tags_list = json.loads(nm.tags)
-                if tag in tags_list:
-                    filtered_notes.append(nm)
-            notes_models = filtered_notes
-        else:
-            notes_models = query.all()
+            # We filter in DB assuming tags are JSON encoded lists
+            # (e.g. '["work", "idea"]')
+            query = query.filter(NoteModel.tags.like(f'%"{tag}"%'))
+
+        notes_models = query.all()
         notes = []
         for nm in notes_models:
             note = Note(
@@ -80,7 +75,10 @@ def get_note(note_id: str) -> dict | None:
     store = get_store()
     session: Session = store.get_session()
     try:
-        note_model = session.query(NoteModel).filter(NoteModel.id == note_id).first()
+        note_model = session.query(NoteModel).filter(
+            NoteModel.id == note_id,
+            NoteModel.deleted_at.is_(None)
+        ).first()
         if not note_model:
             return None
         note = Note(
@@ -100,7 +98,10 @@ def update_note(note_id: str, title: str | None = None, content: str | None = No
     store = get_store()
     session: Session = store.get_session()
     try:
-        note_model = session.query(NoteModel).filter(NoteModel.id == note_id).first()
+        note_model = session.query(NoteModel).filter(
+            NoteModel.id == note_id,
+            NoteModel.deleted_at.is_(None)
+        ).first()
         if not note_model:
             return None
         if title is not None:
@@ -136,10 +137,13 @@ def delete_note(note_id: str) -> str:
     store = get_store()
     session: Session = store.get_session()
     try:
-        note_model = session.query(NoteModel).filter(NoteModel.id == note_id).first()
+        note_model = session.query(NoteModel).filter(
+            NoteModel.id == note_id,
+            NoteModel.deleted_at.is_(None)
+        ).first()
         if not note_model:
             return f"Note {note_id} not found."
-        session.delete(note_model)
+        note_model.deleted_at = datetime.now(timezone.utc)
         session.commit()
         return f"Note {note_id} deleted."
     finally:
